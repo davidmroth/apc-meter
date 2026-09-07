@@ -1,0 +1,14 @@
+ups.mfr: APC
+ups.model: Back-UPS Dummy
+ups.serial: DUMMY-001
+ups.status: OL CHRG
+battery.charge: 100
+battery.runtime: 3600
+ups.load: 15
+ups.realpower: 90
+input.voltage: 120
+output.voltage: 120
+battery.voltage: 27.4
+ups.temperature: 30
+device.mfr: APC
+device.model: Back-UPS Dummy

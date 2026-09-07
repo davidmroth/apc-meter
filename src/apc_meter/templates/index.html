@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>{{ title }}</title>
+    <style>
+        body { font-family: sans-serif; margin: 24px; color: #1d1d1d; }
+        .row { display: flex; gap: 32px; flex-wrap: wrap; }
+        .stat { min-width: 140px; }
+        .stat b { font-size: 1.4rem; }
+        .status-online { color: #1b7f3a; }
+        .status-battery { color: #c05600; }
+        .status-alarm { color: #b42318; }
+    </style>
+</head>
+<body>
+    <h1 id="title">{{ title }}</h1>
+    <p>Status: <b id="status">Unavailable</b></p>
+    <div class="row">
+        <div class="stat">Battery: <b id="battery">--</b> %</div>
+        <div class="stat">Runtime: <b id="runtime">--</b></div>
+        <div class="stat">Load: <b id="load">--</b> %</div>
+        <div class="stat">Watts: <b id="watts">--</b></div>
+        <div class="stat">Input: <b id="input">--</b> V</div>
+        <div class="stat">Output: <b id="output">--</b> V</div>
+    </div>
+    <p id="error"></p>
+    <canvas id="chart" width="900" height="400"></canvas>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+    const timeFormatter = new Intl.DateTimeFormat([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+    });
+
+    function formatRuntime(seconds) {
+        if (seconds === null || seconds === undefined) return "--";
+        const minutes = Math.round(seconds / 60);
+        if (minutes < 60) return minutes + " min";
+        const hours = Math.floor(minutes / 60);
+        const rest = minutes % 60;
+        return hours + "h " + rest + "m";
+    }
+
+    function formatNumber(value) {
+        return value === null || value === undefined ? "--" : value;
+    }
+
+    function statusClass(data) {
+        if (data.low_battery || data.status === "Forced shutdown") return "status-alarm";
+        if (data.on_battery) return "status-battery";
+        if (data.on_mains || data.charging) return "status-online";
+        return "";
+    }
+
+    const chart = new Chart(document.getElementById("chart"), {
+        type: "line",
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: "Battery (%)",
+                    data: [],
+                    borderColor: "#1b7f3a",
+                    backgroundColor: "rgba(27, 127, 58, 0.12)",
+                    borderWidth: 3,
+                    tension: 0.15,
+                    yAxisID: "y"
+                },
+                {
+                    label: "Load (%)",
+                    data: [],
+                    borderColor: "#3fa7ff",
+                    backgroundColor: "rgba(63, 167, 255, 0.12)",
+                    borderWidth: 3,
+                    tension: 0.15,
+                    yAxisID: "y"
+                }
+            ]
+        },
+        options: {
+            scales: {
+                y: { min: 0, max: 100 }
+            }
+        }
+    });
+
+    function refresh() {
+        fetch("/data")
+            .then((response) => response.json())
+            .then((data) => {
+                document.getElementById("title").textContent = data.display_name;
+                const status = document.getElementById("status");
+                status.textContent = data.status;
+                status.className = statusClass(data);
+                document.getElementById("battery").textContent = formatNumber(data.battery_percent);
+                document.getElementById("runtime").textContent = formatRuntime(data.runtime_seconds);
+                document.getElementById("load").textContent = formatNumber(data.load_percent);
+                document.getElementById("watts").textContent = formatNumber(data.load_watts);
+                document.getElementById("input").textContent = formatNumber(data.input_voltage);
+                document.getElementById("output").textContent = formatNumber(data.output_voltage);
+                document.getElementById("error").textContent = data.last_error || "";
+                chart.data.labels = data.timestamps.map((ts) => timeFormatter.format(new Date(ts * 1000)));
+                chart.data.datasets[0].data = data.battery_percents;
+                chart.data.datasets[1].data = data.load_percents;
+                chart.update();
+            });
+    }
+
+    refresh();
+    setInterval(refresh, 5000);
+    </script>
+</body>
+</html>

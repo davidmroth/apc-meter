@@ -1,0 +1,84 @@
+from collections import deque
+
+from apc_meter.domain import UpsIdentity, UpsReading, ONLINE
+from apc_meter.exceptions import UpsReadError
+from apc_meter.poller import ReadingPoller
+
+
+class FakeReader:
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+
+    def read(self):
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def sample_reading():
+    return UpsReading(
+        observed_at=10.0,
+        identity=UpsIdentity("APC", "Test"),
+        status_tokens=frozenset({ONLINE}),
+        battery_percent=90.0,
+        runtime_seconds=1000,
+        load_percent=20.0,
+        load_watts=80.0,
+        input_voltage=120.0,
+        output_voltage=120.0,
+        battery_voltage=27.0,
+        temperature_c=30.0,
+    )
+
+
+def test_it_appends_successful_readings():
+    history = deque(maxlen=4)
+    poller = ReadingPoller(
+        reader=FakeReader([sample_reading()]),
+        clock=lambda: 99.0,
+        history=history,
+        interval_sec=5,
+        sleeper=lambda _: None,
+    )
+    sample = poller.tick()
+    assert sample.error is None
+    assert sample.reading.battery_percent == 90.0
+    assert poller.latest() is sample
+
+
+def test_it_records_domain_errors_without_raising():
+    history = deque(maxlen=4)
+    poller = ReadingPoller(
+        reader=FakeReader([UpsReadError("driver stale")]),
+        clock=lambda: 15.0,
+        history=history,
+        interval_sec=5,
+        sleeper=lambda _: None,
+    )
+    sample = poller.tick()
+    assert sample.reading is None
+    assert sample.error == "driver stale"
+    assert sample.observed_at == 15.0
+
+
+def test_it_stops_when_continue_predicate_is_false():
+    sleeps = []
+    poller = ReadingPoller(
+        reader=FakeReader([sample_reading(), sample_reading()]),
+        clock=lambda: 1.0,
+        history=deque(maxlen=4),
+        interval_sec=3,
+        sleeper=sleeps.append,
+    )
+    remaining = {"ticks": 2}
+
+    def should_continue():
+        if remaining["ticks"] == 0:
+            return False
+        remaining["ticks"] -= 1
+        return True
+
+    poller.run_forever(should_continue)
+    assert len(poller.samples()) == 2
+    assert sleeps == [3, 3]

@@ -1,0 +1,24 @@
+services:
+  apc-meter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: apc-meter:latest
+    container_name: apc-meter
+    ports:
+      - "${APC_METER_PORT:-5001}:5001"
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      APC_METER_MODE: ${APC_METER_MODE:-usb}
+      APC_METER_UPS_NAME: ${APC_METER_UPS_NAME:-apc}
+      APC_METER_PORT: 5001
+      APC_METER_INTERVAL_SEC: ${APC_METER_INTERVAL_SEC:-5}
+    devices:
+      - "/dev/bus/usb:/dev/bus/usb"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5001/data || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
