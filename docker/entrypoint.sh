@@ -40,6 +40,10 @@ cat > /etc/nut/upsd.users <<EOF
 [monuser]
     password = monpass
     upsmon slave
+
+[controller]
+    password = controllerpass
+    instcmds = beeper.disable beeper.enable beeper.mute test.battery.start.quick test.battery.stop test.panel.start test.panel.stop
 EOF
 
 cp /app/nut/dummy.dev /etc/nut/dummy.dev

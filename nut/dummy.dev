@@ -7,8 +7,13 @@ battery.runtime: 3600
 ups.load: 15
 ups.realpower: 90
 input.voltage: 120
+input.transfer.reason: none
+input.transfer.low: 92
+input.transfer.high: 139
+input.sensitivity: medium
 output.voltage: 120
 battery.voltage: 27.4
 ups.temperature: 30
+ups.beeper.status: enabled
 device.mfr: APC
 device.model: Back-UPS Dummy

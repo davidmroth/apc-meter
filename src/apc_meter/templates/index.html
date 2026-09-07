@@ -11,6 +11,24 @@
         .status-online { color: #1b7f3a; }
         .status-battery { color: #c05600; }
         .status-alarm { color: #b42318; }
+        #mains-help {
+            max-width: 52rem;
+            padding: 12px 16px;
+            background: #fff6e8;
+            border-left: 4px solid #c05600;
+        }
+        #mains-help.ok {
+            background: #eef8f0;
+            border-left-color: #1b7f3a;
+        }
+        #controls { margin: 20px 0; }
+        #controls button {
+            margin: 0 8px 8px 0;
+            padding: 8px 12px;
+            font-size: 0.95rem;
+        }
+        #command-result { min-height: 1.2em; }
+        .note { color: #555; max-width: 52rem; }
     </style>
 </head>
 <body>
@@ -18,12 +36,23 @@
     <p>Status: <b id="status">Unavailable</b></p>
     <div class="row">
         <div class="stat">Battery: <b id="battery">--</b> %</div>
-        <div class="stat">Runtime: <b id="runtime">--</b></div>
+        <div class="stat">On battery: <b id="on-battery-elapsed">--</b></div>
+        <div class="stat">Calculated remaining: <b id="calculated-remaining">--</b></div>
+        <div class="stat">Device remaining: <b id="runtime">--</b></div>
         <div class="stat">Load: <b id="load">--</b> %</div>
         <div class="stat">Watts: <b id="watts">--</b></div>
         <div class="stat">Input: <b id="input">--</b> V</div>
         <div class="stat">Output: <b id="output">--</b> V</div>
     </div>
+    <p class="note" id="discharge-rate"></p>
+    <p class="note" id="transfer">Transfer: --</p>
+    <p id="mains-help"></p>
+    <section id="controls">
+        <h2>Controls</h2>
+        <p class="note">Beeper and self-test only. Returning to mains is automatic when the inlet sees valid voltage.</p>
+        <div id="command-buttons"></div>
+        <p id="command-result"></p>
+    </section>
     <p id="error"></p>
     <canvas id="chart" width="900" height="400"></canvas>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -36,11 +65,25 @@
 
     function formatRuntime(seconds) {
         if (seconds === null || seconds === undefined) return "--";
-        const minutes = Math.round(seconds / 60);
-        if (minutes < 60) return minutes + " min";
+        const total = Math.max(0, Math.round(seconds));
+        if (total < 60) return total + "s";
+        const minutes = Math.floor(total / 60);
+        const rest = total % 60;
+        if (minutes < 60) return rest ? minutes + "m " + rest + "s" : minutes + " min";
         const hours = Math.floor(minutes / 60);
-        const rest = minutes % 60;
-        return hours + "h " + rest + "m";
+        const leftover = minutes % 60;
+        return leftover ? hours + "h " + leftover + "m" : hours + "h";
+    }
+
+    function onBatteryRuntime(data) {
+        return data.on_battery_runtime || {};
+    }
+
+    function dischargeRateText(runtime) {
+        if (!runtime.active || runtime.discharge_percent_per_hour == null) return "";
+        const rate = Number(runtime.discharge_percent_per_hour).toFixed(1);
+        const start = formatNumber(runtime.charge_at_start);
+        return "Observed discharge: " + rate + " %/h since " + start + "%";
     }
 
     function formatNumber(value) {
@@ -52,6 +95,14 @@
         if (data.on_battery) return "status-battery";
         if (data.on_mains || data.charging) return "status-online";
         return "";
+    }
+
+    function transferText(data) {
+        const reason = data.input_transfer_reason || "--";
+        const low = formatNumber(data.input_transfer_low);
+        const high = formatNumber(data.input_transfer_high);
+        const sensitivity = data.input_sensitivity || "--";
+        return "Transfer: " + reason + " · window " + low + "–" + high + " V · sensitivity " + sensitivity;
     }
 
     const chart = new Chart(document.getElementById("chart"), {
@@ -86,6 +137,48 @@
         }
     });
 
+    let renderedCommandNames = "";
+
+    function renderCommands(commands) {
+        const names = commands.map((command) => command.name).join(",");
+        if (names === renderedCommandNames) return;
+        renderedCommandNames = names;
+        const box = document.getElementById("command-buttons");
+        box.replaceChildren();
+        commands.forEach((command) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = command.label;
+            button.addEventListener("click", () => runCommand(command.name, button));
+            box.appendChild(button);
+        });
+    }
+
+    function runCommand(name, button) {
+        const result = document.getElementById("command-result");
+        button.disabled = true;
+        result.textContent = "Sending " + button.textContent + "…";
+        fetch("/command", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: name })
+        })
+            .then((response) => response.json().then((body) => ({ ok: response.ok, body: body })))
+            .then((outcome) => {
+                if (!outcome.ok) {
+                    result.textContent = outcome.body.error || "Command failed";
+                    return;
+                }
+                result.textContent = outcome.body.label + " accepted";
+            })
+            .catch((error) => {
+                result.textContent = String(error);
+            })
+            .finally(() => {
+                button.disabled = false;
+            });
+    }
+
     function refresh() {
         fetch("/data")
             .then((response) => response.json())
@@ -94,13 +187,26 @@
                 const status = document.getElementById("status");
                 status.textContent = data.status;
                 status.className = statusClass(data);
+                const runtime = onBatteryRuntime(data);
                 document.getElementById("battery").textContent = formatNumber(data.battery_percent);
+                document.getElementById("on-battery-elapsed").textContent = runtime.active
+                    ? formatRuntime(runtime.elapsed_seconds)
+                    : "--";
+                document.getElementById("calculated-remaining").textContent = formatRuntime(
+                    runtime.estimated_remaining_seconds
+                );
                 document.getElementById("runtime").textContent = formatRuntime(data.runtime_seconds);
+                document.getElementById("discharge-rate").textContent = dischargeRateText(runtime);
                 document.getElementById("load").textContent = formatNumber(data.load_percent);
                 document.getElementById("watts").textContent = formatNumber(data.load_watts);
                 document.getElementById("input").textContent = formatNumber(data.input_voltage);
                 document.getElementById("output").textContent = formatNumber(data.output_voltage);
-                document.getElementById("error").textContent = data.last_error || "";
+                document.getElementById("transfer").textContent = transferText(data);
+                const help = document.getElementById("mains-help");
+                help.textContent = data.mains_transfer ? data.mains_transfer.summary : "";
+                help.className = data.on_battery ? "" : "ok";
+                document.getElementById("error").textContent = data.last_error || data.command_error || "";
+                renderCommands(data.commands || []);
                 chart.data.labels = data.timestamps.map((ts) => timeFormatter.format(new Date(ts * 1000)));
                 chart.data.datasets[0].data = data.battery_percents;
                 chart.data.datasets[1].data = data.load_percents;

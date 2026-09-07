@@ -4,6 +4,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
+from apc_meter.battery_runtime import OnBatteryRuntime, OnBatteryRuntimeTracker
 from apc_meter.domain import UpsReading
 from apc_meter.exceptions import UpsError
 from apc_meter.reader import Clock, UpsReader
@@ -29,12 +30,16 @@ class ReadingPoller:
         history: deque[Sample],
         interval_sec: float,
         sleeper: Sleeper,
+        runtime_tracker: OnBatteryRuntimeTracker | None = None,
     ) -> None:
         self._reader = reader
         self._clock = clock
         self._history = history
         self._interval_sec = interval_sec
         self._sleeper = sleeper
+        self._runtime_tracker = runtime_tracker or OnBatteryRuntimeTracker()
+        for sample in self._history:
+            self._runtime_tracker.observe(sample.reading)
 
     def tick(self) -> Sample:
         try:
@@ -43,7 +48,11 @@ class ReadingPoller:
         except UpsError as exc:
             sample = Sample(observed_at=self._clock(), reading=None, error=str(exc))
         self._history.append(sample)
+        self._runtime_tracker.observe(sample.reading)
         return sample
+
+    def on_battery_runtime(self) -> OnBatteryRuntime:
+        return self._runtime_tracker.snapshot(self._clock())
 
     def run_forever(self, should_continue: Callable[[], bool] | None = None) -> None:
         while should_continue() if should_continue else True:

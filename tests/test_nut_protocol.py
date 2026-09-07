@@ -2,6 +2,8 @@ import pytest
 
 from apc_meter.exceptions import UpsProtocolError
 from apc_meter.nut_protocol import (
+    expect_ok,
+    extract_command_names,
     extract_named_values,
     is_list_complete,
     parse_response_lines,
@@ -53,6 +55,31 @@ def test_it_raises_on_nut_error_response():
     response = parse_response_lines(["ERR UNKNOWN-UPS"])
     with pytest.raises(UpsProtocolError, match="UNKNOWN-UPS"):
         extract_named_values(response, "VAR")
+
+
+def test_it_extracts_instant_command_names():
+    response = parse_response_lines(
+        [
+            "BEGIN LIST CMD apc",
+            "CMD apc beeper.mute",
+            "CMD apc load.off",
+            "END LIST CMD apc",
+        ]
+    )
+    assert extract_command_names(response) == ("beeper.mute", "load.off")
+    assert is_list_complete(["LIST", "CMD", "apc"], response) is True
+
+
+def test_it_rejects_truncated_command_line():
+    response = parse_response_lines(["CMD apc"])
+    with pytest.raises(UpsProtocolError, match="invalid CMD line"):
+        extract_command_names(response)
+
+
+def test_it_accepts_ok_and_rejects_other_success_tokens():
+    expect_ok(parse_response_lines(["OK"]))
+    with pytest.raises(UpsProtocolError, match="expected OK"):
+        expect_ok(parse_response_lines(["BEGIN LIST CMD apc"]))
 
 
 def test_it_rejects_truncated_var_line():

@@ -13,6 +13,8 @@ services:
       APC_METER_UPS_NAME: ${APC_METER_UPS_NAME:-apc}
       APC_METER_PORT: 5001
       APC_METER_INTERVAL_SEC: ${APC_METER_INTERVAL_SEC:-5}
+      APC_METER_NUT_USERNAME: ${APC_METER_NUT_USERNAME:-controller}
+      APC_METER_NUT_PASSWORD: ${APC_METER_NUT_PASSWORD:-controllerpass}
     devices:
       - "/dev/bus/usb:/dev/bus/usb"
     restart: unless-stopped

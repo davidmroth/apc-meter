@@ -1,6 +1,6 @@
 from collections import deque
 
-from apc_meter.domain import UpsIdentity, UpsReading, ONLINE
+from apc_meter.domain import ON_BATTERY, ONLINE, UpsIdentity, UpsReading
 from apc_meter.exceptions import UpsReadError
 from apc_meter.poller import ReadingPoller
 
@@ -16,8 +16,8 @@ class FakeReader:
         return outcome
 
 
-def sample_reading():
-    return UpsReading(
+def sample_reading(**overrides):
+    values = dict(
         observed_at=10.0,
         identity=UpsIdentity("APC", "Test"),
         status_tokens=frozenset({ONLINE}),
@@ -30,6 +30,8 @@ def sample_reading():
         battery_voltage=27.0,
         temperature_c=30.0,
     )
+    values.update(overrides)
+    return UpsReading(**values)
 
 
 def test_it_appends_successful_readings():
@@ -82,3 +84,33 @@ def test_it_stops_when_continue_predicate_is_false():
     poller.run_forever(should_continue)
     assert len(poller.samples()) == 2
     assert sleeps == [3, 3]
+
+
+def test_it_tracks_on_battery_runtime_across_ticks():
+    clock = {"now": 1180.0}
+    first = sample_reading(
+        observed_at=1000.0,
+        status_tokens=frozenset({ON_BATTERY, "DISCHRG"}),
+        battery_percent=80.0,
+        input_voltage=0.0,
+    )
+    second = sample_reading(
+        observed_at=1180.0,
+        status_tokens=frozenset({ON_BATTERY, "DISCHRG"}),
+        battery_percent=76.0,
+        input_voltage=0.0,
+    )
+    poller = ReadingPoller(
+        reader=FakeReader([first, second]),
+        clock=lambda: clock["now"],
+        history=deque(maxlen=8),
+        interval_sec=5,
+        sleeper=lambda _: None,
+    )
+    poller.tick()
+    clock["now"] = 1180.0
+    poller.tick()
+    runtime = poller.on_battery_runtime()
+    assert runtime.active is True
+    assert runtime.elapsed_seconds == 180
+    assert runtime.estimated_remaining_seconds == 3420

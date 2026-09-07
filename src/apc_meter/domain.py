@@ -53,6 +53,12 @@ class UpsReading:
     output_voltage: float | None
     battery_voltage: float | None
     temperature_c: float | None
+    input_transfer_reason: str | None = None
+    input_transfer_low: float | None = None
+    input_transfer_high: float | None = None
+    input_sensitivity: str | None = None
+    beeper_status: str | None = None
+    test_result: str | None = None
 
     def has_token(self, token: str) -> bool:
         return token in self.status_tokens
@@ -68,6 +74,9 @@ class UpsReading:
 
     def is_low_battery(self) -> bool:
         return self.has_token(LOW_BATTERY)
+
+    def input_is_dead(self) -> bool:
+        return self.input_voltage is not None and self.input_voltage <= 0
 
     def status_label(self) -> str:
         for token, label in _STATUS_LABELS:
@@ -98,6 +107,12 @@ class UpsReading:
             "output_voltage": self.output_voltage,
             "battery_voltage": self.battery_voltage,
             "temperature_c": self.temperature_c,
+            "input_transfer_reason": self.input_transfer_reason,
+            "input_transfer_low": self.input_transfer_low,
+            "input_transfer_high": self.input_transfer_high,
+            "input_sensitivity": self.input_sensitivity,
+            "beeper_status": self.beeper_status,
+            "test_result": self.test_result,
         }
 
 
@@ -150,4 +165,10 @@ def reading_from_nut_vars(observed_at: float, values: Mapping[str, str]) -> UpsR
         temperature_c=parse_optional_float(
             first_present(values, "ups.temperature", "battery.temperature")
         ),
+        input_transfer_reason=first_present(values, "input.transfer.reason"),
+        input_transfer_low=parse_optional_float(first_present(values, "input.transfer.low")),
+        input_transfer_high=parse_optional_float(first_present(values, "input.transfer.high")),
+        input_sensitivity=first_present(values, "input.sensitivity"),
+        beeper_status=first_present(values, "ups.beeper.status"),
+        test_result=first_present(values, "ups.test.result"),
     )

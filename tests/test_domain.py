@@ -63,6 +63,12 @@ def test_it_maps_nut_variables_to_reading():
             "output.voltage": "120.5",
             "battery.voltage": "27.1",
             "ups.temperature": "33.2",
+            "input.transfer.reason": "input voltage out of range",
+            "input.transfer.low": "92",
+            "input.transfer.high": "139",
+            "input.sensitivity": "medium",
+            "ups.beeper.status": "disabled",
+            "ups.test.result": "Done and passed",
         },
     )
     assert reading.identity.display_name() == "American Power Conversion Back-UPS RS 1500"
@@ -71,6 +77,9 @@ def test_it_maps_nut_variables_to_reading():
     assert reading.load_watts == 145.0
     assert reading.has_token(ONLINE)
     assert reading.is_charging() is True
+    assert reading.input_transfer_reason == "input voltage out of range"
+    assert reading.input_is_dead() is False
+    assert reading.beeper_status == "disabled"
 
 
 def test_it_prefers_ups_realpower_over_generic_power():
@@ -86,6 +95,11 @@ def test_it_parses_empty_numeric_fields_as_missing():
     assert parse_optional_float("") is None
     assert parse_status_tokens(None) == frozenset()
     assert parse_status_tokens("OB LB") == frozenset({ON_BATTERY, "LB"})
+
+
+def test_it_treats_zero_input_voltage_as_a_dead_inlet():
+    assert make_reading(input_voltage=0.0).input_is_dead() is True
+    assert make_reading(input_voltage=None).input_is_dead() is False
 
 
 def test_public_dict_contains_status_and_identity():

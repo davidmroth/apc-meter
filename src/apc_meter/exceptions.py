@@ -12,3 +12,7 @@ class UpsReadError(UpsError):
 
 class UpsProtocolError(UpsError):
     """The upstream protocol sent an invalid or unexpected payload."""
+
+
+class UpsCommandNotAllowed(UpsError):
+    """The requested instant command is forbidden or unavailable."""

@@ -90,6 +90,24 @@ def is_list_complete(command_tokens: list[str], response: NutResponse) -> bool:
     return last[:2] == ["END", "LIST"] and last[2:] == command_tokens[1:]
 
 
+def expect_ok(response: NutResponse) -> None:
+    response.raise_if_error()
+    if response.first_token() != "OK":
+        raise UpsProtocolError("expected OK from NUT")
+
+
+def extract_command_names(response: NutResponse) -> tuple[str, ...]:
+    response.raise_if_error()
+    names: list[str] = []
+    for tokens in response.lines:
+        if not tokens or tokens[0] != "CMD":
+            continue
+        if len(tokens) < 3:
+            raise UpsProtocolError("invalid CMD line")
+        names.append(tokens[2])
+    return tuple(names)
+
+
 def extract_named_values(response: NutResponse, kind: str) -> dict[str, str]:
     response.raise_if_error()
     values: dict[str, str] = {}
