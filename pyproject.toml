@@ -5,6 +5,7 @@ description = "USB APC UPS monitor in the same style as psu-meter"
 requires-python = ">=3.12"
 dependencies = [
     "flask>=3.0",
+    "energy-cost>=0.1",
 ]
 
 [project.optional-dependencies]
@@ -20,7 +21,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-apc_meter = ["templates/*.html"]
+apc_meter = ["templates/*.html", "static/*.js", "static/*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

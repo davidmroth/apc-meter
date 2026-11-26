@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import Callable, Mapping, Protocol
 
 from apc_meter.commands import SAFE_INSTANT_COMMANDS, InstantCommand
+from apc_meter.control_intent import ControlIntent
+from apc_meter.controls import Control, build_controls
 from apc_meter.domain import UpsReading
 from apc_meter.exceptions import UpsCommandNotAllowed
 
@@ -21,10 +23,12 @@ class UpsCommander:
         port: CommandPort,
         resolve_name: Callable[[], str],
         catalog: Mapping[str, InstantCommand] | None = None,
+        clock=None,
     ) -> None:
         self._port = port
         self._resolve_name = resolve_name
         self._catalog = dict(catalog or SAFE_INSTANT_COMMANDS)
+        self._intent = ControlIntent(clock=clock)
 
     def available(self, reading: UpsReading | None) -> list[InstantCommand]:
         supported = set(self._port.list_commands(self._resolve_name()))
@@ -36,6 +40,15 @@ class UpsCommander:
             and (command.allowed_on_battery or not on_battery)
         ]
 
+    def controls(self, reading: UpsReading | None) -> list[Control]:
+        self._intent.reconcile(reading)
+        supported = set(self._port.list_commands(self._resolve_name()))
+        return build_controls(
+            self._intent.apply_to_reading(reading),
+            supported,
+            self._intent.last_test,
+        )
+
     def run(self, command_name: str, reading: UpsReading | None) -> InstantCommand:
         command = self._require_catalog_command(command_name)
         if reading and reading.is_on_battery() and not command.allowed_on_battery:
@@ -45,6 +58,7 @@ class UpsCommander:
         if command.name not in self._port.list_commands(self._resolve_name()):
             raise UpsCommandNotAllowed(f"UPS does not support {command.name}")
         self._port.run_instant_command(self._resolve_name(), command.name)
+        self._intent.remember(command.name, reading)
         return command
 
     def _require_catalog_command(self, command_name: str) -> InstantCommand:

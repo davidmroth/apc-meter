@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Callable, Protocol, Sequence
 
 from apc_meter.battery_runtime import OnBatteryRuntime, OnBatteryRuntimeTracker
 from apc_meter.domain import UpsReading
@@ -22,6 +22,11 @@ class Sample:
     error: str | None
 
 
+class SampleListener(Protocol):
+    def __call__(self, sample: Sample) -> None:
+        """React to one poll result. Must not raise."""
+
+
 class ReadingPoller:
     def __init__(
         self,
@@ -31,12 +36,14 @@ class ReadingPoller:
         interval_sec: float,
         sleeper: Sleeper,
         runtime_tracker: OnBatteryRuntimeTracker | None = None,
+        listeners: Sequence[SampleListener] = (),
     ) -> None:
         self._reader = reader
         self._clock = clock
         self._history = history
         self._interval_sec = interval_sec
         self._sleeper = sleeper
+        self._listeners = tuple(listeners)
         self._runtime_tracker = runtime_tracker or OnBatteryRuntimeTracker()
         for sample in self._history:
             self._runtime_tracker.observe(sample.reading)
@@ -49,6 +56,8 @@ class ReadingPoller:
             sample = Sample(observed_at=self._clock(), reading=None, error=str(exc))
         self._history.append(sample)
         self._runtime_tracker.observe(sample.reading)
+        for listener in self._listeners:
+            listener(sample)
         return sample
 
     def on_battery_runtime(self) -> OnBatteryRuntime:

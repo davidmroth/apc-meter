@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping
 
+from apc_meter.load import LoadMeasurement, infer_battery_capacity_ah, measure_load
+
 ONLINE = "OL"
 ON_BATTERY = "OB"
 LOW_BATTERY = "LB"
@@ -59,6 +61,11 @@ class UpsReading:
     input_sensitivity: str | None = None
     beeper_status: str | None = None
     test_result: str | None = None
+    load_source: str | None = None
+    device_load_percent: float | None = None
+    realpower_nominal: float | None = None
+    battery_capacity_ah: float | None = None
+    battery_voltage_nominal: float | None = None
 
     def has_token(self, token: str) -> bool:
         return token in self.status_tokens
@@ -103,6 +110,9 @@ class UpsReading:
             "runtime_seconds": self.runtime_seconds,
             "load_percent": self.load_percent,
             "load_watts": self.load_watts,
+            "load_source": self.load_source,
+            "device_load_percent": self.device_load_percent,
+            "realpower_nominal": self.realpower_nominal,
             "input_voltage": self.input_voltage,
             "output_voltage": self.output_voltage,
             "battery_voltage": self.battery_voltage,
@@ -143,22 +153,54 @@ def parse_optional_int(raw: str | None) -> int | None:
     return int(round(value))
 
 
+def _measure_load_from_nut(
+    model: str,
+    values: Mapping[str, str],
+    battery_percent: float | None,
+    runtime_seconds: int | None,
+) -> tuple[LoadMeasurement, float | None, float | None, float | None, float | None]:
+    device_load_percent = parse_optional_float(first_present(values, "ups.load"))
+    realpower_nominal = parse_optional_float(first_present(values, "ups.realpower.nominal"))
+    battery_voltage_nominal = parse_optional_float(
+        first_present(values, "battery.voltage.nominal")
+    )
+    battery_capacity_ah = infer_battery_capacity_ah(
+        model,
+        parse_optional_float(first_present(values, "battery.capacity")),
+    )
+    load = measure_load(
+        device_percent=device_load_percent,
+        watts=parse_optional_float(
+            first_present(values, "ups.realpower", "output.realpower", "ups.power")
+        ),
+        nominal_watts=realpower_nominal,
+        charge_percent=battery_percent,
+        runtime_seconds=runtime_seconds,
+        capacity_ah=battery_capacity_ah,
+        voltage_nominal=battery_voltage_nominal,
+    )
+    return load, device_load_percent, realpower_nominal, battery_capacity_ah, battery_voltage_nominal
+
+
 def reading_from_nut_vars(observed_at: float, values: Mapping[str, str]) -> UpsReading:
     identity = UpsIdentity(
         manufacturer=first_present(values, "ups.mfr", "device.mfr") or "APC",
         model=first_present(values, "ups.model", "device.model") or "UPS",
         serial=first_present(values, "ups.serial", "device.serial"),
     )
+    battery_percent = parse_optional_float(first_present(values, "battery.charge"))
+    runtime_seconds = parse_optional_int(first_present(values, "battery.runtime"))
+    load, device_load_percent, realpower_nominal, battery_capacity_ah, battery_voltage_nominal = (
+        _measure_load_from_nut(identity.model, values, battery_percent, runtime_seconds)
+    )
     return UpsReading(
         observed_at=observed_at,
         identity=identity,
         status_tokens=parse_status_tokens(first_present(values, "ups.status")),
-        battery_percent=parse_optional_float(first_present(values, "battery.charge")),
-        runtime_seconds=parse_optional_int(first_present(values, "battery.runtime")),
-        load_percent=parse_optional_float(first_present(values, "ups.load")),
-        load_watts=parse_optional_float(
-            first_present(values, "ups.realpower", "output.realpower", "ups.power")
-        ),
+        battery_percent=battery_percent,
+        runtime_seconds=runtime_seconds,
+        load_percent=load.percent,
+        load_watts=load.watts,
         input_voltage=parse_optional_float(first_present(values, "input.voltage")),
         output_voltage=parse_optional_float(first_present(values, "output.voltage")),
         battery_voltage=parse_optional_float(first_present(values, "battery.voltage")),
@@ -171,4 +213,9 @@ def reading_from_nut_vars(observed_at: float, values: Mapping[str, str]) -> UpsR
         input_sensitivity=first_present(values, "input.sensitivity"),
         beeper_status=first_present(values, "ups.beeper.status"),
         test_result=first_present(values, "ups.test.result"),
+        load_source=load.source,
+        device_load_percent=device_load_percent,
+        realpower_nominal=realpower_nominal,
+        battery_capacity_ah=battery_capacity_ah,
+        battery_voltage_nominal=battery_voltage_nominal,
     )

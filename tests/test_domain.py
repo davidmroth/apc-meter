@@ -59,6 +59,7 @@ def test_it_maps_nut_variables_to_reading():
             "battery.runtime": "1842",
             "ups.load": "22",
             "ups.realpower": "145",
+            "ups.realpower.nominal": "600",
             "input.voltage": "120.5",
             "output.voltage": "120.5",
             "battery.voltage": "27.1",
@@ -75,11 +76,32 @@ def test_it_maps_nut_variables_to_reading():
     assert reading.battery_percent == 86.4
     assert reading.runtime_seconds == 1842
     assert reading.load_watts == 145.0
+    assert reading.load_source == "device"
     assert reading.has_token(ONLINE)
     assert reading.is_charging() is True
     assert reading.input_transfer_reason == "input voltage out of range"
     assert reading.input_is_dead() is False
     assert reading.beeper_status == "disabled"
+
+
+def test_it_estimates_zero_hid_load_for_be1050g3():
+    reading = reading_from_nut_vars(
+        1.0,
+        {
+            "ups.model": "Back-UPS BE1050G3",
+            "ups.status": "OL CHRG",
+            "battery.charge": "15",
+            "battery.runtime": "581",
+            "ups.load": "0",
+            "ups.realpower.nominal": "600",
+            "battery.voltage.nominal": "12.0",
+        },
+    )
+    assert reading.device_load_percent == 0.0
+    assert reading.load_source == "estimated"
+    assert reading.load_percent == 14.2
+    assert reading.load_watts == 85.3
+    assert reading.battery_capacity_ah == 9.0
 
 
 def test_it_prefers_ups_realpower_over_generic_power():

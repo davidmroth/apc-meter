@@ -1,5 +1,7 @@
 import pytest
 
+from dataclasses import replace
+
 from apc_meter.commander import UpsCommander
 from apc_meter.commands import SAFE_INSTANT_COMMANDS
 from apc_meter.domain import ON_BATTERY, ONLINE, UpsIdentity, UpsReading
@@ -109,6 +111,42 @@ def test_it_runs_an_allowlisted_supported_command():
     accepted = UpsCommander(port, resolve_name=lambda: "apc").run("beeper.mute", battery_reading())
     assert accepted is SAFE_INSTANT_COMMANDS["beeper.mute"]
     assert port.ran == ["beeper.mute"]
+
+
+def test_it_exposes_toggles_and_remembers_the_started_test():
+    port = FakePort(
+        [
+            "beeper.enable",
+            "beeper.disable",
+            "test.panel.start",
+            "test.panel.stop",
+        ]
+    )
+    subject = UpsCommander(port, resolve_name=lambda: "apc")
+    subject.run("test.panel.start", online_reading())
+    pending = {
+        control.id: control
+        for control in subject.controls(replace(online_reading(), test_result="Aborted"))
+    }
+    assert pending["panel_test"].on is True
+    controls = {
+        control.id: control
+        for control in subject.controls(replace(online_reading(), test_result="In progress"))
+    }
+    assert controls["panel_test"].on is True
+    assert controls["panel_test"].command == "test.panel.stop"
+
+
+def test_it_shows_beeper_on_before_the_reading_catches_up():
+    port = FakePort(["beeper.enable", "beeper.disable"])
+    subject = UpsCommander(port, resolve_name=lambda: "apc")
+    subject.run("beeper.enable", replace(online_reading(), beeper_status="disabled"))
+    controls = {
+        control.id: control
+        for control in subject.controls(replace(online_reading(), beeper_status="disabled"))
+    }
+    assert controls["beeper"].on is True
+    assert controls["beeper"].command == "beeper.disable"
 
 
 def test_it_rejects_allowlisted_command_the_ups_does_not_report():

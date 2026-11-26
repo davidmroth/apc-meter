@@ -64,6 +64,24 @@ def test_it_records_domain_errors_without_raising():
     assert sample.observed_at == 15.0
 
 
+def test_it_hands_every_sample_to_each_listener_after_storing_it():
+    history = deque(maxlen=4)
+    first_seen, second_seen = [], []
+    poller = ReadingPoller(
+        reader=FakeReader([sample_reading(), UpsReadError("driver stale")]),
+        clock=lambda: 15.0,
+        history=history,
+        interval_sec=5,
+        sleeper=lambda _: None,
+        listeners=[first_seen.append, second_seen.append],
+    )
+    good = poller.tick()
+    failed = poller.tick()
+    assert first_seen == [good, failed]
+    assert second_seen == [good, failed]
+    assert list(history) == [good, failed]
+
+
 def test_it_stops_when_continue_predicate_is_false():
     sleeps = []
     poller = ReadingPoller(

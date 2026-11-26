@@ -3,11 +3,16 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      additional_contexts:
+        energy-cost: ${ENERGY_COST_DIR:-../../../energy-cost}
     image: apc-meter:latest
     container_name: apc-meter
     ports:
       - "${APC_METER_PORT:-5001}:5001"
+    volumes:
+      - ./data:/data
     environment:
+      TZ: UTC
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       APC_METER_MODE: ${APC_METER_MODE:-usb}
       APC_METER_UPS_NAME: ${APC_METER_UPS_NAME:-apc}
@@ -15,6 +20,12 @@ services:
       APC_METER_INTERVAL_SEC: ${APC_METER_INTERVAL_SEC:-5}
       APC_METER_NUT_USERNAME: ${APC_METER_NUT_USERNAME:-controller}
       APC_METER_NUT_PASSWORD: ${APC_METER_NUT_PASSWORD:-controllerpass}
+      ENERGY_DB_PATH: /data/energy.sqlite3
+      ENERGY_RATE_PER_KWH: ${ENERGY_RATE_PER_KWH:-}
+      ENERGY_CURRENCY: ${ENERGY_CURRENCY:-}
+      RAW_RETENTION_HOURS: ${RAW_RETENTION_HOURS:-}
+      DETAIL_RETENTION_DAYS: ${DETAIL_RETENTION_DAYS:-}
+      HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-}
     devices:
       - "/dev/bus/usb:/dev/bus/usb"
     restart: unless-stopped
