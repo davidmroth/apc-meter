@@ -1,9 +1,8 @@
 FROM python:3.12-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    nut-server \
-    nut-client \
     curl \
+    libusb-1.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 ENV TZ=UTC
@@ -14,7 +13,6 @@ COPY --from=energy-cost pyproject.toml /opt/energy-cost/pyproject.toml
 COPY --from=energy-cost src /opt/energy-cost/src
 COPY pyproject.toml /app/pyproject.toml
 COPY src /app/src
-COPY nut /app/nut
 RUN pip install --no-cache-dir /opt/energy-cost .
 
 COPY docker/entrypoint.sh /entrypoint.sh

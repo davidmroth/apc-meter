@@ -1,23 +1,208 @@
-body { font-family: sans-serif; margin: 24px; color: #1d1d1d; }
-h1 { margin-bottom: 0.25rem; }
-#device-line { color: #444; margin-top: 0; }
-.row { display: flex; gap: 32px; flex-wrap: wrap; }
-.stat { min-width: 140px; }
-.stat b { font-size: 1.4rem; }
-.status-online { color: #1b7f3a; }
-.status-battery { color: #c05600; }
-.status-alarm { color: #b42318; }
+:root {
+    --page-ink: #1d1d1d;
+    --page-muted: #555;
+    --page-soft: #444;
+    --page-line: #d8d8d8;
+    --page-tile: #fafafa;
+    --page-bg: #f5f5f5;
+    /* Same content column as PSU Monitor (psu-meter.css --page-max). */
+    --page-max: 68rem;
+    --page-gutter: clamp(12px, 4vw, 32px);
+    --status-online-bg: #eef8f0;
+    --status-online-ink: #1b7f3a;
+    --status-battery-bg: #fff6e8;
+    --status-battery-ink: #c05600;
+    --status-alarm-bg: #fdecea;
+    --status-alarm-ink: #b42318;
+    --status-idle-bg: #efefef;
+    --status-idle-ink: #555;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+body {
+    margin: 0;
+    padding:
+        calc(var(--page-gutter) + env(safe-area-inset-top, 0px))
+        calc(var(--page-gutter) + env(safe-area-inset-right, 0px))
+        calc(var(--page-gutter) + env(safe-area-inset-bottom, 0px))
+        calc(var(--page-gutter) + env(safe-area-inset-left, 0px));
+    color: var(--page-ink);
+    background: var(--page-bg);
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+}
+
+.page-shell {
+    width: 100%;
+    max-width: var(--page-max);
+    margin: 0 auto;
+    padding: 0;
+}
+
+.page-shell .energy-widget {
+    width: 100%;
+    max-width: none;
+}
+
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin-bottom: 24px;
+}
+
+.page-header-text h1 {
+    margin: 0 0 6px;
+    font-size: 1.85rem;
+    line-height: 1.15;
+}
+
+#device-line {
+    margin: 0;
+    color: var(--page-soft);
+    font-size: 0.95rem;
+}
+
+.status-badge {
+    margin: 0;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    background: var(--status-idle-bg);
+    color: var(--status-idle-ink);
+    align-self: center;
+}
+
+.status-badge.status-online {
+    background: var(--status-online-bg);
+    color: var(--status-online-ink);
+}
+
+.status-badge.status-battery {
+    background: var(--status-battery-bg);
+    color: var(--status-battery-ink);
+}
+
+.status-badge.status-alarm {
+    background: var(--status-alarm-bg);
+    color: var(--status-alarm-ink);
+}
+
+.section-title {
+    margin: 0 0 12px;
+    font-size: 1.15rem;
+}
+
+.ups-vitals,
+.ops-section,
+.energy-widget {
+    margin: 0 0 24px;
+}
+
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 16px;
+}
+
+.kpi-tile {
+    padding: 14px 16px;
+    border: 1px solid var(--page-line);
+    border-radius: 8px;
+    background: var(--page-tile);
+}
+
+.kpi-tile h3 {
+    margin: 0 0 6px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--page-soft);
+}
+
+.kpi-value {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.kpi-unit {
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--page-muted);
+}
+
+.kpi-note {
+    margin: 6px 0 0;
+    font-size: 0.85rem;
+    color: var(--page-muted);
+}
+
+.kpi-note:empty {
+    display: none;
+}
+
+.secondary-strip,
+.on-battery-panel {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--page-line);
+    border-radius: 8px;
+    background: #fff;
+}
+
+.secondary-metric {
+    min-width: 7rem;
+}
+
+.secondary-label {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--page-muted);
+}
+
+.secondary-value {
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.on-battery-panel.is-quiet {
+    opacity: 0.55;
+}
+
+.on-battery-panel[hidden] {
+    display: none;
+}
+
 #mains-help {
-    max-width: 52rem;
+    margin: 12px 0;
     padding: 12px 16px;
-    background: #fff6e8;
-    border-left: 4px solid #c05600;
+    background: var(--status-battery-bg);
+    border-left: 4px solid var(--status-battery-ink);
 }
+
 #mains-help.ok {
-    background: #eef8f0;
-    border-left-color: #1b7f3a;
+    background: var(--status-online-bg);
+    border-left-color: var(--status-online-ink);
 }
-#controls { margin: 20px 0; }
+
+#mains-help:empty {
+    display: none;
+}
+
+.controls-title {
+    margin: 16px 0 8px;
+    font-size: 1rem;
+}
+
 .control-row {
     display: flex;
     align-items: center;
@@ -25,7 +210,9 @@ h1 { margin-bottom: 0.25rem; }
     margin: 10px 0;
     min-height: 32px;
 }
+
 .control-name { min-width: 8.5rem; font-weight: 600; }
+
 .toggle {
     width: 52px;
     height: 28px;
@@ -37,9 +224,11 @@ h1 { margin-bottom: 0.25rem; }
     flex-shrink: 0;
     transition: background 0.18s ease;
 }
-.toggle.on { background: #1b7f3a; }
+
+.toggle.on { background: var(--status-online-ink); }
 .toggle:disabled { opacity: 0.4; cursor: not-allowed; }
 .control-row.pending .toggle { opacity: 0.7; }
+
 .toggle::after {
     content: "";
     position: absolute;
@@ -51,14 +240,47 @@ h1 { margin-bottom: 0.25rem; }
     background: #fff;
     transition: left 0.18s ease;
 }
+
 .toggle.on::after { left: 27px; }
+
 @media (prefers-reduced-motion: reduce) {
     .toggle, .toggle::after { transition: none; }
 }
-.control-state { min-width: 4.5rem; color: #444; }
+
+.control-state { min-width: 4.5rem; color: var(--page-soft); }
+
 .secondary {
     padding: 6px 10px;
     font-size: 0.9rem;
 }
-#command-result { min-height: 1.2em; }
-.note { color: #555; max-width: 52rem; }
+
+#command-result { margin: 8px 0 0; }
+
+#command-result:empty,
+#controls-note:empty {
+    display: none;
+}
+
+.note {
+    color: var(--page-muted);
+    max-width: 52rem;
+}
+
+#transfer:empty,
+#discharge-rate:empty {
+    display: none;
+}
+
+.page-error {
+    color: var(--status-alarm-ink);
+    min-height: 1.2em;
+}
+
+.page-error:empty {
+    display: none;
+}
+
+@media (max-width: 640px) {
+    .kpi-value { font-size: 1.7rem; }
+    .page-header-text h1 { font-size: 1.55rem; }
+}

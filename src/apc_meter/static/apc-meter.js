@@ -1,10 +1,5 @@
 (() => {
     const REFRESH_MS = 5000;
-    const timeFormatter = new Intl.DateTimeFormat([], {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit"
-    });
 
     function formatRuntime(seconds) {
         if (seconds === null || seconds === undefined) return "--";
@@ -41,44 +36,61 @@
     }
 
     function transferText(data) {
-        const reason = data.input_transfer_reason || "--";
-        const low = formatNumber(data.input_transfer_low);
-        const high = formatNumber(data.input_transfer_high);
-        const sensitivity = data.input_sensitivity || "--";
-        return "Transfer: " + reason + " · window " + low + "–" + high + " V · sensitivity " + sensitivity;
+        const reason = data.input_transfer_reason;
+        const low = data.input_transfer_low;
+        const high = data.input_transfer_high;
+        const sensitivity = data.input_sensitivity;
+        const hasDetail = reason || low != null || high != null || sensitivity;
+        if (!hasDetail) return "";
+        return (
+            "Transfer: " +
+            (reason || "--") +
+            " · window " +
+            formatNumber(low) +
+            "–" +
+            formatNumber(high) +
+            " V · sensitivity " +
+            (sensitivity || "--")
+        );
     }
 
-    const chart = new Chart(document.getElementById("chart"), {
-        type: "line",
-        data: {
-            labels: [],
-            datasets: [
-                {
-                    label: "Battery (%)",
-                    data: [],
-                    borderColor: "#1b7f3a",
-                    backgroundColor: "rgba(27, 127, 58, 0.12)",
-                    borderWidth: 3,
-                    tension: 0.15,
-                    yAxisID: "y"
-                },
-                {
-                    label: "Load (%)",
-                    data: [],
-                    borderColor: "#3fa7ff",
-                    backgroundColor: "rgba(63, 167, 255, 0.12)",
-                    borderWidth: 3,
-                    tension: 0.15,
-                    yAxisID: "y"
-                }
-            ]
-        },
-        options: {
-            scales: {
-                y: { min: 0, max: 100 }
-            }
-        }
-    });
+    function loadSourceText(data) {
+        if (data.load_source === "estimated") return "estimated";
+        return "";
+    }
+
+    function mainsHelpText(data) {
+        if (!data.on_battery || !data.mains_transfer || !data.mains_transfer.summary) return "";
+        return data.mains_transfer.summary;
+    }
+
+    function isActionableControl(control) {
+        return Boolean(control && ((control.available && control.command) || pendingControlIds.has(control.id)));
+    }
+
+    function updateOpsVisibility() {
+        const ops = document.getElementById("ops");
+        const controls = document.getElementById("controls");
+        const hasTransfer = Boolean(document.getElementById("transfer").textContent.trim());
+        const hasHelp = Boolean(document.getElementById("mains-help").textContent.trim());
+        const hasError = Boolean(document.getElementById("error").textContent.trim());
+        const hasResult = Boolean(document.getElementById("command-result").textContent.trim());
+        ops.hidden = !(hasTransfer || hasHelp || !controls.hidden || hasError || hasResult);
+    }
+
+    function setOnBatteryPanel(active, runtime) {
+        const panel = document.getElementById("on-battery-panel");
+        const discharge = document.getElementById("discharge-rate");
+        document.getElementById("on-battery-elapsed").textContent = active
+            ? formatRuntime(runtime.elapsed_seconds)
+            : "--";
+        document.getElementById("calculated-remaining").textContent = formatRuntime(
+            runtime.estimated_remaining_seconds
+        );
+        discharge.textContent = dischargeRateText(runtime);
+        panel.hidden = !active;
+        panel.classList.toggle("is-quiet", !active);
+    }
 
     const controlRows = new Map();
     const pendingControlIds = new Set();
@@ -163,10 +175,16 @@
         row.state.textContent = nextOn ? "Running" : "Off";
     }
 
+    const CONTROLS_NOTE_TEXT =
+        "Beeper and self-test only. Returning to mains is automatic when the inlet sees valid voltage.";
+
     function renderControls(controls) {
+        const container = document.getElementById("controls");
+        const note = document.getElementById("controls-note");
         const box = document.getElementById("command-buttons");
+        const actionable = controls.filter(isActionableControl);
         const seen = new Set();
-        controls.forEach((control) => {
+        actionable.forEach((control) => {
             seen.add(control.id);
             let row = controlRows.get(control.id);
             if (!row) {
@@ -183,6 +201,10 @@
             controlRows.get(id).el.remove();
             controlRows.delete(id);
         });
+        const hasControls = controlRows.size > 0;
+        container.hidden = !hasControls;
+        note.textContent = hasControls ? CONTROLS_NOTE_TEXT : "";
+        updateOpsVisibility();
     }
 
     function runCommand(name, label, controlId) {
@@ -208,14 +230,17 @@
                 pendingControlIds.delete(controlId);
                 if (!outcome.ok) {
                     result.textContent = outcome.body.error || "Command failed";
+                    updateOpsVisibility();
                     return;
                 }
                 result.textContent = outcome.body.label + " accepted";
                 if (outcome.body.controls) renderControls(outcome.body.controls);
+                updateOpsVisibility();
             })
             .catch((error) => {
                 pendingControlIds.delete(controlId);
                 result.textContent = String(error);
+                updateOpsVisibility();
             })
             .finally(() => {
                 pendingControlIds.delete(controlId);
@@ -226,12 +251,6 @@
             });
     }
 
-    function loadSourceText(data) {
-        if (data.load_source === "estimated") return "estimated";
-        if (data.load_source === "watts") return "from watts";
-        return "";
-    }
-
     function refresh() {
         const epochAtStart = controlEpoch;
         return fetch("/data")
@@ -239,35 +258,26 @@
             .then((data) => {
                 document.getElementById("device").textContent = data.display_name || "No UPS detected";
                 const status = document.getElementById("status");
-                status.textContent = data.status;
-                status.className = statusClass(data);
+                status.textContent = data.status || "Unavailable";
+                status.className = "status-badge " + statusClass(data);
                 const runtime = onBatteryRuntime(data);
                 document.getElementById("battery").textContent = formatNumber(data.battery_percent);
-                document.getElementById("on-battery-elapsed").textContent = runtime.active
-                    ? formatRuntime(runtime.elapsed_seconds)
-                    : "--";
-                document.getElementById("calculated-remaining").textContent = formatRuntime(
-                    runtime.estimated_remaining_seconds
-                );
                 document.getElementById("runtime").textContent = formatRuntime(data.runtime_seconds);
-                document.getElementById("discharge-rate").textContent = dischargeRateText(runtime);
                 document.getElementById("load").textContent = formatNumber(data.load_percent);
                 document.getElementById("load-source").textContent = loadSourceText(data);
                 document.getElementById("watts").textContent = formatNumber(data.load_watts);
                 document.getElementById("input").textContent = formatNumber(data.input_voltage);
                 document.getElementById("output").textContent = formatNumber(data.output_voltage);
+                setOnBatteryPanel(Boolean(data.on_battery || runtime.active), runtime);
                 document.getElementById("transfer").textContent = transferText(data);
                 const help = document.getElementById("mains-help");
-                help.textContent = data.mains_transfer ? data.mains_transfer.summary : "";
+                help.textContent = mainsHelpText(data);
                 help.className = data.on_battery ? "" : "ok";
                 document.getElementById("error").textContent = data.last_error || data.command_error || "";
                 if (!commandInFlight && epochAtStart === controlEpoch) {
                     renderControls(data.controls || []);
                 }
-                chart.data.labels = data.timestamps.map((ts) => timeFormatter.format(new Date(ts * 1000)));
-                chart.data.datasets[0].data = data.battery_percents;
-                chart.data.datasets[1].data = data.load_percents;
-                chart.update();
+                updateOpsVisibility();
             });
     }
 

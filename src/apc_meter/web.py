@@ -15,12 +15,12 @@ from energy_cost.web import create_energy_blueprint
 from apc_meter.battery_runtime import OnBatteryRuntime, idle_on_battery_runtime
 from apc_meter.commander import UpsCommander
 from apc_meter.commands import explain_mains_transfer
-from apc_meter.device import resolve_ups_name
+from apc_meter.dummy_reader import DummyUpsReader
 from apc_meter.energy import build_energy_service, energy_listener
 from apc_meter.exceptions import UpsCommandNotAllowed, UpsError
-from apc_meter.nut_client import NutCommandGateway, NutQueryClient, NutTcpTransport
+from apc_meter.noop_commands import NoopCommandPort
 from apc_meter.poller import ReadingPoller, Sample, SampleListener
-from apc_meter.reader import NutUpsReader
+from apc_meter.tripplite_reader import TrippLiteHidReader, open_tripplite_device
 
 logger = logging.getLogger(__name__)
 
@@ -194,18 +194,11 @@ def _empty_reading() -> dict[str, object]:
 
 
 def build_runtime(listeners: Sequence[SampleListener] = ()) -> tuple[ReadingPoller, UpsCommander]:
-    transport = NutTcpTransport(
-        host=env_text("APC_METER_NUT_HOST", "127.0.0.1"),
-        port=env_int("APC_METER_NUT_PORT", 3493),
-        timeout_sec=env_float("APC_METER_NUT_TIMEOUT_SEC", 5.0),
-    )
-    query_client = NutQueryClient(transport)
-    configured_name = os.environ.get("APC_METER_UPS_NAME")
-    reader = NutUpsReader(
-        client=query_client,
-        clock=time.time,
-        configured_name=configured_name,
-    )
+    mode = env_text("APC_METER_MODE", "usb").lower()
+    if mode == "dummy":
+        reader = DummyUpsReader(clock=time.time)
+    else:
+        reader = TrippLiteHidReader(open_tripplite_device(), clock=time.time)
     poller = ReadingPoller(
         reader=reader,
         clock=time.time,
@@ -214,13 +207,10 @@ def build_runtime(listeners: Sequence[SampleListener] = ()) -> tuple[ReadingPoll
         sleeper=time.sleep,
         listeners=listeners,
     )
+    ups_name = env_text("APC_METER_UPS_NAME", "apc")
     commander = UpsCommander(
-        port=NutCommandGateway(
-            transport=transport,
-            username=env_text("APC_METER_NUT_USERNAME", "controller"),
-            password=env_text("APC_METER_NUT_PASSWORD", "controllerpass"),
-        ),
-        resolve_name=lambda: resolve_ups_name(query_client, configured_name),
+        port=NoopCommandPort(),
+        resolve_name=lambda: ups_name,
     )
     return poller, commander
 

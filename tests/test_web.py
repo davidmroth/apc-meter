@@ -83,10 +83,25 @@ def test_home_renders_app_name_and_detected_device():
     assert "APC Back-UPS 1500" in html
     assert html.index("UPS Monitor") < html.index("APC Back-UPS 1500")
     assert 'id="status"' in html
+    assert 'class="status-badge"' in html
+    assert 'id="watts"' in html
     assert 'id="battery"' in html
+    assert 'id="load"' in html
+    assert 'id="runtime"' in html
     assert 'id="on-battery-elapsed"' in html
     assert 'id="calculated-remaining"' in html
-    assert 'id="chart"' in html
+    assert 'id="on-battery-panel"' in html
+    assert 'class="page-shell"' in html
+    assert 'id="chart"' not in html
+
+
+def test_page_shell_uses_the_psu_standard_width():
+    client = app_with_sample(Sample(1700000000.0, reading(), None)).test_client()
+    css = client.get("/static/apc-meter.css").get_data(as_text=True)
+
+    assert "--page-max: 68rem;" in css
+    assert "max-width: var(--page-max);" in css
+    assert "max-width: 60rem" not in css
 
 
 def test_home_loads_script_and_styles_from_static_files():
@@ -260,6 +275,14 @@ def test_home_renders_control_targets():
     assert 'id="mains-help"' in html
 
 
+def test_home_hides_empty_operations_and_controls_by_default():
+    client = app_with_sample(Sample(1700000000.0, reading(), None)).test_client()
+    html = client.get("/").get_data(as_text=True)
+    assert 'id="ops" class="ops-section" aria-labelledby="ops-title" hidden' in html
+    assert '<div id="controls" hidden>' in html
+    assert "Transfer: --" not in html
+
+
 def test_page_script_ships_the_optimistic_control_logic():
     client = app_with_sample(Sample(1700000000.0, reading(), None)).test_client()
     script = client.get("/static/apc-meter.js").get_data(as_text=True)
@@ -268,6 +291,9 @@ def test_page_script_ships_the_optimistic_control_logic():
     assert "commandInFlight" in script
     assert "applyOptimistic" in script
     assert "outcome.body.controls" in script
+    assert "isActionableControl" in script
+    assert "updateOpsVisibility" in script
+    assert "mainsHelpText" in script
 
 
 def test_data_exposes_control_toggles_instead_of_a_button_row():

@@ -2,7 +2,7 @@
 
 `apc-meter` is a USB APC UPS monitor in the same shape as [psu-meter](https://github.com/davidmroth/psu-meter): a small Docker service, a live page, and a JSON feed. The application name is **UPS Monitor**. The connected hardware (for example `American Power Conversion Back-UPS BE1050G3`) is the detected device, not the product title.
 
-psu-meter talks HID to a Corsair PSU. This service talks to an APC UPS over USB through [Network UPS Tools](https://networkupstools.org/) (`usbhid-ups` + `upsd`) and maps those variables into a domain reading. It does not scrape `upsc` text.
+psu-meter talks HID to a Corsair PSU. This service talks **directly** to a Tripp Lite SMART1500LCD over USB HID (`09ae:2012`) and maps feature reports into a domain reading. It does **not** use NUT — NUT 2.8.1 TrippLite HID wrongly scales ActivePower to `0.0` ([nut#3580](https://github.com/networkupstools/nut/issues/3580)).
 
 ## What it shows
 
@@ -34,7 +34,7 @@ docker compose up -d --build
 
 Then open `http://ai.local:5001`.
 
-USB access uses the same `/dev/bus/usb` passthrough as psu-meter. If the driver cannot open the device, run the container privileged or add a `udev` rule for vendor `051d`.
+USB access uses the same `/dev/bus/usb` passthrough and `c 189:*` device cgroup rules as psu-meter. The reader detaches the kernel `usbhid` driver so it can claim the interface.
 
 The image installs the shared `energy-cost` package, passed in as the named build context `energy-cost`. Its folder comes from `ENERGY_COST_DIR`, which defaults to `../../../energy-cost` (this repo lives in `ai-platform/services/apc-meter`; the package lives in `ai/energy-cost`). `scripts/test.sh` reads the same variable. Without compose, build with:
 
@@ -63,7 +63,7 @@ No UPS required:
 APC_METER_MODE=dummy docker compose up -d --build
 ```
 
-That uses NUT `dummy-ups` with `nut/dummy.dev`.
+That serves a fixed in-process reading (no USB, no NUT).
 
 ## Tests
 
