@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "flask>=3.0",
     "energy-cost>=0.1",
+    "pyusb>=1.2",
 ]
 
 [project.optional-dependencies]

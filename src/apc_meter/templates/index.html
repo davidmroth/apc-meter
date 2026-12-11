@@ -2,40 +2,86 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ title }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='apc-meter.css') }}">
     <link rel="stylesheet" href="{{ energy_css_url }}">
 </head>
 <body>
-    <h1 id="title">{{ title }}</h1>
-    <p id="device-line">Detected device: <b id="device">{{ device_name }}</b></p>
-    <p>Status: <b id="status">Unavailable</b></p>
-    <div class="row">
-        <div class="stat">Battery: <b id="battery">--</b> %</div>
-        <div class="stat">On battery: <b id="on-battery-elapsed">--</b></div>
-        <div class="stat">Calculated remaining: <b id="calculated-remaining">--</b></div>
-        <div class="stat">Device remaining: <b id="runtime">--</b></div>
-        <div class="stat">Load: <b id="load">--</b> % <span class="note" id="load-source"></span></div>
-        <div class="stat">Watts: <b id="watts">--</b></div>
-        <div class="stat">Input: <b id="input">--</b> V</div>
-        <div class="stat">Output: <b id="output">--</b> V</div>
+    <div class="page-shell">
+        <header class="page-header">
+            <div class="page-header-text">
+                <h1 id="title">{{ title }}</h1>
+                <p id="device-line">Detected device: <b id="device">{{ device_name }}</b></p>
+            </div>
+            <p id="status" class="status-badge" role="status">Unavailable</p>
+        </header>
+
+        <section class="ups-vitals" aria-labelledby="vitals-title">
+            <h2 id="vitals-title" class="section-title">Now</h2>
+            <div class="kpi-grid" data-testid="primary-kpis">
+                <article class="kpi-tile" aria-labelledby="kpi-watts-label">
+                    <h3 id="kpi-watts-label">Watts</h3>
+                    <p class="kpi-value"><span id="watts">--</span><span class="kpi-unit"> W</span></p>
+                </article>
+                <article class="kpi-tile" aria-labelledby="kpi-battery-label">
+                    <h3 id="kpi-battery-label">Battery</h3>
+                    <p class="kpi-value"><span id="battery">--</span><span class="kpi-unit"> %</span></p>
+                </article>
+                <article class="kpi-tile" aria-labelledby="kpi-load-label">
+                    <h3 id="kpi-load-label">Load</h3>
+                    <p class="kpi-value"><span id="load">--</span><span class="kpi-unit"> %</span></p>
+                    <p class="kpi-note" id="load-source"></p>
+                </article>
+                <article class="kpi-tile" aria-labelledby="kpi-runtime-label">
+                    <h3 id="kpi-runtime-label">Device remaining</h3>
+                    <p class="kpi-value"><span id="runtime">--</span></p>
+                </article>
+            </div>
+
+            <div class="secondary-strip" data-testid="secondary-metrics">
+                <div class="secondary-metric">
+                    <span class="secondary-label">Input</span>
+                    <span class="secondary-value"><b id="input">--</b> V</span>
+                </div>
+                <div class="secondary-metric">
+                    <span class="secondary-label">Output</span>
+                    <span class="secondary-value"><b id="output">--</b> V</span>
+                </div>
+            </div>
+
+            <div id="on-battery-panel" class="on-battery-panel is-quiet" hidden>
+                <div class="secondary-metric">
+                    <span class="secondary-label">On battery</span>
+                    <span class="secondary-value"><b id="on-battery-elapsed"></b></span>
+                </div>
+                <div class="secondary-metric">
+                    <span class="secondary-label">Calculated remaining</span>
+                    <span class="secondary-value"><b id="calculated-remaining"></b></span>
+                </div>
+                <p class="note" id="discharge-rate"></p>
+            </div>
+        </section>
+
+        <div data-energy-dashboard='{{ energy_widget_config | tojson }}'>
+            <section class="energy-widget" data-energy-widget="tiles"></section>
+            <section class="energy-widget" data-energy-widget="graph"></section>
+            <section class="energy-widget" data-energy-widget="settings"></section>
+        </div>
+
+        <section id="ops" class="ops-section" aria-labelledby="ops-title" hidden>
+            <h2 id="ops-title" class="section-title">Operations</h2>
+            <p class="note" id="transfer"></p>
+            <p id="mains-help"></p>
+            <div id="controls" hidden>
+                <h3 class="controls-title">Controls</h3>
+                <p class="note" id="controls-note"></p>
+                <div id="command-buttons"></div>
+                <p id="command-result"></p>
+            </div>
+            <p id="error" class="page-error" role="alert"></p>
+        </section>
     </div>
-    <div data-energy-dashboard='{{ energy_widget_config | tojson }}'>
-        <section class="energy-widget" data-energy-widget="tiles"></section>
-        <section class="energy-widget" data-energy-widget="graph"></section>
-        <section class="energy-widget" data-energy-widget="settings"></section>
-    </div>
-    <p class="note" id="discharge-rate"></p>
-    <p class="note" id="transfer">Transfer: --</p>
-    <p id="mains-help"></p>
-    <section id="controls">
-        <h2>Controls</h2>
-        <p class="note">Beeper and self-test only. Returning to mains is automatic when the inlet sees valid voltage.</p>
-        <div id="command-buttons"></div>
-        <p id="command-result"></p>
-    </section>
-    <p id="error"></p>
-    <canvas id="chart" width="900" height="400"></canvas>
     <script src="{{ chart_js_url }}"></script>
     <script src="{{ url_for('static', filename='apc-meter.js') }}"></script>
     <script type="module" src="{{ energy_page_js_url }}"></script>
